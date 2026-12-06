@@ -859,3 +859,82 @@ html[data-lang="en"] .scq-box p{font-family:'Cormorant Garamond',var(--serif);fo
 .chat-stamp-pick:not(:disabled):hover{border-color:var(--ink);background:rgba(255,255,255,.4);}
 .chat-stamp-pick:not(:disabled):active{transform:scale(.94);}
 .chat-stamp-pick:disabled{opacity:.4;cursor:not-allowed;}
+
+/* ===== P9.27.0 クラスチェンジ・試練 ===== */
+.trial-cards{margin:0 0 12px;padding:10px;border:1px solid var(--ink);background:linear-gradient(135deg,#f6efdc,#ece2c8);}
+.trial-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin-bottom:8px;}
+.trial-head b{font-family:var(--serif);font-size:14px;letter-spacing:.06em;}
+.trial-head span{font-size:11px;color:var(--muted);}
+.trial-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.trial-card{display:flex;flex-direction:column;gap:2px;align-items:flex-start;text-align:left;padding:10px;border:1px solid var(--ink);cursor:pointer;font-family:inherit;color:#f1eadb;box-shadow:0 2px 0 rgba(29,27,23,.85);}
+.trial-card:active{transform:translateY(2px);box-shadow:none;}
+.trial-card.trial-sun{background:linear-gradient(135deg,#7a5a1a,#c9a64e);}
+.trial-card.trial-moon{background:linear-gradient(135deg,#1e2747,#4a5a8f);}
+.trial-name{font-family:var(--serif);font-weight:900;font-size:15px;letter-spacing:.08em;}
+.trial-sub{font-size:11px;opacity:.9;}
+.trial-have{font-size:11px;margin-top:4px;padding:1px 6px;background:rgba(0,0,0,.25);}
+.trial-ghost img{filter:drop-shadow(0 0 14px rgba(170,210,255,.7)) brightness(1.1) saturate(.6);opacity:.82;}
+.trial-sun .trial-ghost img{filter:drop-shadow(0 0 16px rgba(255,220,140,.75)) brightness(1.12) saturate(.7);}
+.scq-fig.g0{left:30%;}.scq-fig.g1{left:72%;}
+.trial-back{display:block;margin:8px auto 0;background:none;border:none;color:#bfb39a;font-size:12px;text-decoration:underline;cursor:pointer;font-family:inherit;}
+.trial-bg-fallback{filter:brightness(.35) saturate(.4) hue-rotate(200deg) !important;}
+.bv-u.ghost .bv-face img{opacity:.8;filter:saturate(.5) brightness(1.15) drop-shadow(0 0 6px rgba(170,210,255,.8));}
+.trial-got{display:flex;align-items:center;justify-content:center;gap:8px;margin:10px 0 4px;}
+.trial-got b{font-family:var(--serif);font-size:18px;}
+.trial-got small{font-size:12px;color:var(--muted);}
+.trial-sigil{display:inline-block;width:22px;height:22px;border-radius:50%;flex:none;vertical-align:middle;margin-right:4px;}
+.trial-sigil.trial-sun{background:radial-gradient(circle at 40% 35%,#fff6c8,#e0b64a 55%,#8a6418);box-shadow:0 0 6px rgba(224,182,74,.8);}
+.trial-sigil.trial-moon{background:radial-gradient(circle at 40% 35%,#eef3ff,#8ea3e0 55%,#2c3566);box-shadow:0 0 6px rgba(142,163,224,.8);}
+.cc-have{display:flex;flex-wrap:wrap;gap:6px 14px;margin:4px 0 8px;font-size:13px;}
+.cc-mat{display:inline-flex;align-items:center;}
+.cc-row{border:1px solid var(--ink);background:var(--panel);padding:8px;margin:8px 0;}
+.cc-row-head{display:flex;gap:8px;align-items:center;}
+.cc-row-head .card-stand{flex:none;}
+.cc-opts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;}
+.cc-opt{border:1px solid var(--ink);padding:8px;display:flex;flex-direction:column;gap:3px;}
+.cc-opt.cc-sun{background:linear-gradient(180deg,#fbf3d8,#f1e1ad);}
+.cc-opt.cc-moon{background:linear-gradient(180deg,#e9edf8,#cdd5ec);}
+.cc-opt-axis{font-size:11px;color:var(--muted);letter-spacing:.1em;}
+.cc-opt-name{font-family:var(--serif);font-weight:900;font-size:16px;}
+.cc-opt-bonus,.cc-opt-up{font-size:11px;color:#4a4232;}
+.cc-opt .btn{margin-top:4px;white-space:normal;}
+.cc-wait{opacity:.7;}
+.trial-scq .scq-fig img{height:min(78vh,720px);transform:translateY(6%);}
+.trial-scq .scq-fig.g0{left:28%;}.trial-scq .scq-fig.g1{left:74%;}
+@media (min-width:760px){.trial-scq .scq-fig.g0{left:36%;}.trial-scq .scq-fig.g1{left:64%;}}
+
+/* ---- P9.27.0 第3章 ルメルク中央区 ---- */
+.sc-cast.n4 .p0{left:12%;}.sc-cast.n4 .p1{left:37%;}.sc-cast.n4 .p2{left:63%;}.sc-cast.n4 .p3{left:88%;}
+@media (min-width:760px){.sc-cast.n4 .p0{left:20%;}.sc-cast.n4 .p1{left:40%;}.sc-cast.n4 .p2{left:60%;}.sc-cast.n4 .p3{left:80%;}}
+.rm-card{background:linear-gradient(135deg,#1a1712,#2a2216 55%,#4a3a1c);}
+.rm-card .duo-sub{font-size:11px;line-height:1.6;color:#d8ccb2;}
+.exp-flavor{margin:0 0 8px;padding:8px 10px;border-left:3px solid var(--gold,#c9a64e);background:rgba(201,166,78,.08);font-size:12px;line-height:1.75;color:var(--ink);}
+.scq-fig.rm-boss img{filter:drop-shadow(0 0 14px rgba(230,190,90,.5));}
+.rm-cost{margin:6px 0 2px;}
+.bv-u.barrier .bv-face{box-shadow:0 0 0 2px rgba(230,190,90,.85),0 0 14px rgba(230,190,90,.7);}
+.bv-u.broken .bv-face{animation:bvBroken .9s ease both;}
+@keyframes bvBroken{0%{box-shadow:0 0 0 2px #ffe6a3,0 0 30px #ffd36b;}100%{box-shadow:none;}}
+.bv-u.left{opacity:0;transform:translateY(8px) scale(.96);transition:opacity .7s ease,transform .7s ease;pointer-events:none;}
+.bv-call.bar b{font-size:14px;font-weight:700;color:#ffe6a3;border-color:#e0bd62;background:rgba(30,22,8,.92);max-width:80vw;white-space:normal;}
+.bv-bar-t{color:#e6c97a;font-size:11px;}
+.bv-cut{position:absolute;left:0;right:0;bottom:0;top:0;z-index:8;display:flex;align-items:flex-end;justify-content:center;padding:0 10px 18%;background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.55));cursor:pointer;}
+.bv-cut-box{display:flex;gap:10px;align-items:center;width:min(560px,100%);padding:12px 14px;background:rgba(14,11,7,.94);border:1px solid #c9a64e;color:#f1eadb;box-shadow:0 0 24px rgba(255,210,110,.25);position:relative;}
+.bv-cut.show .bv-cut-box{animation:bvCut .35s ease both;}
+@keyframes bvCut{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:none;}}
+.bv-cut-face{width:52px;height:52px;flex:0 0 auto;object-fit:cover;border:1px solid #c9a64e;}
+.bv-cut-main{display:flex;flex-direction:column;gap:3px;font-size:14px;line-height:1.7;}
+.bv-cut-main b{font-family:var(--serif);font-size:12px;color:#e0bd62;letter-spacing:.08em;}
+.bv-cut-box.narr .bv-cut-main{font-style:normal;color:#d8ccb2;}
+.bv-cut-more{position:absolute;right:8px;bottom:4px;font-size:10px;color:#c9a64e;font-style:normal;}
+.sc-cast.n4 .sc-fig img{height:min(86vh,820px);transform:translateY(22%);}
+/* P9.27.0 奥行きのある並び（前列・後列）。後列は小さくして、枠ごと持ち上げる（絵の transform は構えの動きと共通のまま） */
+.sc-cast.depth .sc-fig{z-index:2;transition:opacity .55s ease,transform .55s ease,filter .35s ease,bottom .5s ease;}
+.sc-cast.depth .sc-fig img{height:min(86vh,800px);transition:height .5s ease;}
+.sc-cast.depth .sc-fig.back{z-index:1;filter:brightness(.5);bottom:calc(min(74vh,700px) * .33);}
+.sc-cast.depth .sc-fig.back img{height:min(74vh,700px);}
+/* 玉座のギルデンハルトは、奥の高い所に大きく */
+.sc-cast.depth .sc-fig.back[data-who="h"]{bottom:calc(min(92vh,860px) * .35);}
+.sc-cast.depth .sc-fig.back[data-who="h"] img{height:min(92vh,860px);}
+.sc-cast.depth .sc-fig.back.speak{z-index:1;filter:brightness(1);}
+.sc.multi:not(.talking) .sc-cast.depth .sc-fig.back{filter:brightness(.62);}
+.sc-cast.depth .sc-fig.speak:not(.back){z-index:3;}

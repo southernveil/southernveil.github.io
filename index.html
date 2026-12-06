@@ -15,9 +15,9 @@
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Zen+Old+Mincho:wght@500;700;900&family=Cormorant+Garamond:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/main.css?v=P9.26.1">
-    <link rel="stylesheet" href="css/theme.css?v=P9.26.1">
-    <link rel="stylesheet" href="css/fx.css?v=P9.26.1">
+    <link rel="stylesheet" href="css/main.css?v=P9.27.0">
+    <link rel="stylesheet" href="css/theme.css?v=P9.27.0">
+    <link rel="stylesheet" href="css/fx.css?v=P9.27.0">
 </head>
 <body>
 <!-- 起動時のタイトル（接続が終わると消える。操作の邪魔はしない） -->
@@ -140,9 +140,9 @@
                 <span class="enhance-title">キャラ育成（レベルアップ）</span>
                 <span class="enhance-desc">SS を使って、一覧からそのままレベルを上げる</span>
             </button>
-            <button type="button" class="enhance-item locked" disabled>
+            <button type="button" class="enhance-item" id="enhance-cc" onclick="showScreen('cchange')">
                 <span class="enhance-title">クラスチェンジ</span>
-                <span class="enhance-desc">準備中（レベル上限の引き上げと一緒に解放する予定）</span>
+                <span class="enhance-desc" id="enhance-cc-desc">Lv20 の冒険者を、陽光か月輪の2次クラスへ</span>
             </button>
             <button type="button" class="enhance-item" onclick="showScreen('rule-unlock')">
                 <span class="enhance-title">ルール解放</span>
@@ -248,6 +248,8 @@
         <div class="panel exp-settings">
             <h2>遠征</h2>
             <div class="party-pick" data-party-pick="full"></div>
+            <div id="exp-rumelk" style="display:none;"></div>
+            <div id="exp-trials" class="trial-cards" style="display:none;"></div>
             <div class="exp-grid">
                 <label>ダンジョン<select id="exp-dungeon" onchange="onExpDungeonChange()"></select></label>
                 <label>ステージ<select id="exp-stage" onchange="renderExpInfo()"></select></label>
@@ -303,6 +305,15 @@
         <h2>キャラ育成</h2>
         <p class="hint">SS を使ってレベルを上げます。出撃中のキャラが上に並びます。所持 SS：<strong id="train-ss">0</strong></p>
         <div id="train-list" class="train-list"></div>
+        <button type="button" class="btn btn-sm" style="margin-top:12px;" onclick="showScreen('enhance')">強化へ戻る</button>
+    </div>
+</section>
+
+<!-- ===== クラスチェンジ（P9.27.0） ===== -->
+<section id="screen-cchange" class="app-screen" style="display:none;">
+    <div class="panel unlock-panel">
+        <h2>クラスチェンジ</h2>
+        <div id="cc-body"></div>
         <button type="button" class="btn btn-sm" style="margin-top:12px;" onclick="showScreen('enhance')">強化へ戻る</button>
     </div>
 </section>
@@ -402,32 +413,34 @@
     </div>
 </div>
 
-<script src="js/i18n-en.js?v=P9.26.1"></script>
-<script src="js/i18n.js?v=P9.26.1"></script>
-<script src="js/common.js?v=P9.26.1"></script>
-<script src="js/standee.js?v=P9.26.1"></script>
-<script src="js/fx.js?v=P9.26.1"></script>
-<script src="js/data.js?v=P9.26.1"></script>
-<script src="js/model.js?v=P9.26.1"></script>
-<script src="js/storage.js?v=P9.26.1"></script>
-<script src="js/vendor-supabase-2.45.4.js?v=P9.26.1"></script>
-<script src="js/cloud-config.js?v=P9.26.1"></script>
-<script src="js/title.js?v=P9.26.1"></script>
-<script src="js/story.js?v=P9.26.1"></script>
-<script src="js/guide.js?v=P9.26.1"></script>
-<script src="js/cloud.js?v=P9.26.1"></script>
-<script src="js/recruit.js?v=P9.26.1"></script>
-<script src="js/engine.js?v=P9.26.1"></script>
-<script src="js/expedition.js?v=P9.26.1"></script>
-<script src="js/batch.js?v=P9.26.1"></script>
-<script src="js/ads.js?v=P9.26.1"></script>
-<script src="js/ui.js?v=P9.26.1"></script>
-<script src="js/batch-ui.js?v=P9.26.1"></script>
-<script src="js/server.js?v=P9.26.1"></script>
-<script src="js/chat.js?v=P9.26.1"></script>
-<script src="js/arena.js?v=P9.26.1"></script>
-<script src="js/battleview.js?v=P9.26.1"></script>
-<script src="js/duo.js?v=P9.26.1"></script>
-<script src="js/cloud-ui.js?v=P9.26.1"></script>
+<script src="js/i18n-en.js?v=P9.27.0"></script>
+<script src="js/i18n.js?v=P9.27.0"></script>
+<script src="js/common.js?v=P9.27.0"></script>
+<script src="js/standee.js?v=P9.27.0"></script>
+<script src="js/fx.js?v=P9.27.0"></script>
+<script src="js/data.js?v=P9.27.0"></script>
+<script src="js/model.js?v=P9.27.0"></script>
+<script src="js/storage.js?v=P9.27.0"></script>
+<script src="js/vendor-supabase-2.45.4.js?v=P9.27.0"></script>
+<script src="js/cloud-config.js?v=P9.27.0"></script>
+<script src="js/title.js?v=P9.27.0"></script>
+<script src="js/story.js?v=P9.27.0"></script>
+<script src="js/guide.js?v=P9.27.0"></script>
+<script src="js/cloud.js?v=P9.27.0"></script>
+<script src="js/recruit.js?v=P9.27.0"></script>
+<script src="js/engine.js?v=P9.27.0"></script>
+<script src="js/expedition.js?v=P9.27.0"></script>
+<script src="js/batch.js?v=P9.27.0"></script>
+<script src="js/ads.js?v=P9.27.0"></script>
+<script src="js/ui.js?v=P9.27.0"></script>
+<script src="js/batch-ui.js?v=P9.27.0"></script>
+<script src="js/server.js?v=P9.27.0"></script>
+<script src="js/chat.js?v=P9.27.0"></script>
+<script src="js/arena.js?v=P9.27.0"></script>
+<script src="js/battleview.js?v=P9.27.0"></script>
+<script src="js/duo.js?v=P9.27.0"></script>
+<script src="js/trial.js?v=P9.27.0"></script>
+<script src="js/rumelk.js?v=P9.27.0"></script>
+<script src="js/cloud-ui.js?v=P9.27.0"></script>
 </body>
 </html>
