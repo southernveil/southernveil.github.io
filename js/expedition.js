@@ -111,6 +111,13 @@ function createEnemyFromTemplate(tplId, level, name, envMult) {
     } else {
         ch.level = lv;
     }
+    // P9.27.0 2次クラス以上の敵：クラスチェンジの固定ボーナスを足す（プレイヤーの転職と同じ値）
+    const cdef = (typeof CLASS_DEFS !== 'undefined') ? CLASS_DEFS[classId] : null;
+    if (cdef && cdef.tier >= 2 && typeof getClassBonus === 'function') {
+        const bonus = getClassBonus(classId) || {};
+        STAT_KEYS.forEach(k => { if (!bonus[k]) return; if (k === 'hp') ch.maxHp += bonus[k]; else ch[k] = (ch[k] || 0) + bonus[k]; });
+        ch.classHistory = [getBaseClassId(classId), classId];
+    }
 
     // 環境倍率（チャレンジ）: HP/ATK/INT のみ
     if (envMult && envMult !== 1) {
@@ -141,7 +148,7 @@ function buildEnemyGroup(dungeon, stage, isBoss, envMult, mode) {
     } else {
         const pool = (mode === 'challenge' && Array.isArray(stage.challengePool) && stage.challengePool.length)
             ? stage.challengePool
-            : dungeon.pool;
+            : (Array.isArray(stage.pool) && stage.pool.length ? stage.pool : dungeon.pool);   // P9.27.0 ステージごとの敵
         const n = expRandInt(sizeRange[0], sizeRange[1]);
         if (mode === 'challenge') {
             // チャレンジ雑魚はプールから重複なしで抽選
@@ -171,6 +178,8 @@ function buildEnemyGroup(dungeon, stage, isBoss, envMult, mode) {
         let lv;
         if (tpl.fixedLevel) {
             lv = tpl.fixedLevel;
+        } else if (tpl.level && mode !== 'challenge') {
+            lv = tpl.level;   // P9.27.0 敵ごとのLv（ルメルク）
         } else if (isBoss && stage.boss && id === stage.boss[0] && !tpl.fixedLevel) {
             lv = lvRange[1]; // ボス枠は帯の上限
         } else {
@@ -605,6 +614,7 @@ function validateExpeditionData() {
     Object.keys(DUNGEON_DEFS).forEach(did => {
         const d = DUNGEON_DEFS[did];
         d.pool.forEach(p => { if (!ENEMY_TEMPLATES[p]) errs.push(`${did}: poolに未定義の敵 ${p}`); });
+        (d.stages || []).forEach(s => (s.pool || []).forEach(p => { if (!ENEMY_TEMPLATES[p]) errs.push(`${did}/${s.id}: poolに未定義の敵 ${p}`); }));
         d.stages.forEach(s => {
             (s.boss || []).forEach(p => { if (!ENEMY_TEMPLATES[p]) errs.push(`${did}/${s.id}: bossに未定義の敵 ${p}`); });
             (s.challengeBoss || []).forEach(p => { if (!ENEMY_TEMPLATES[p]) errs.push(`${did}/${s.id}: challengeBossに未定義の敵 ${p}`); });

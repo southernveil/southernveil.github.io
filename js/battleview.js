@@ -4,7 +4,9 @@
  *  - 左に相手、右に自分の側。顔の絵・HPバー・ダメージ／回復の数字・戦闘不能・大きな技名・下に流れるログ
  *  - 速さ（×1 / ×2 / ×4）と「結果へ」。闘技場の対戦ログとイベントバトルで使う（今後の大会でも使える形）
  *
- * bvOpen({ units, log, mySide, title, sideNames: {A, B}, win, rounds, onClose })
+ * bvOpen({ units, log, mySide, title, sideNames: {A, B}, win, rounds, onClose, bg?, barrierTexts?, breakLines? })
+ *   P9.27.0 bg: 背景の絵のキー（img/bg/<bg>-sm.webp）。barrierTexts: 結界に弾かれたときの文（log の bar: 1〜3）
+ *   breakLines: 結界を砕いたとき（x: 'break'）に出す会話 [[話し手, 文], ...]。x: 'leave' はゲストが退く
  *   units: [{ id, side: 'A'|'B', name, classId, level, maxHp, portrait }]   portrait は立ち絵のキー、または 'npc:mihal' など
  *   log:   [{ round, actor, action, aid, hp: {id: hp}, st: {id: 'pzs'}, x?: 'dot'|'para'|'sleep'|'skip', skill? }]
  */
@@ -15,14 +17,17 @@ const BV_ST = { p: '毒', z: '麻痺', s: '睡眠' };
 function bvIsOpen() { return !!(BV.el && document.body.contains(BV.el)); }
 function bvT(s) { return (typeof T === 'function') ? T(s) : s; }
 function bvUnit(id) { return (BV.opts.units || []).find(u => u.id === id) || null; }
+function bvIsNpc(u) { const p = String((u && u.portrait) || ''); return p.indexOf('npc:') === 0 || p.indexOf('ghost:') === 0; }
 function bvNameOf(u) {
     if (!u) return '';
-    return (u.portrait && String(u.portrait).indexOf('npc:') === 0) ? bvT(u.name) : u.name;
+    return bvIsNpc(u) ? bvT(u.name) : u.name;
 }
 function bvFace(u) {
     const p = String(u.portrait || '');
+    if (p.indexOf('ghost:') === 0) return typeof portraitPresetUrl === 'function' ? portraitPresetUrl(p.slice(6), false) : '';   // P9.27.0 試練の師範（思念）
     if (p.indexOf('npc:') === 0) {
-        const c = typeof STORY_CAST !== 'undefined' ? STORY_CAST[p.slice(4) === 'mihal' ? 'm' : p.slice(4) === 'klaus' ? 'k' : 'g'] : null;
+        const key = { mihal: 'm', klaus: 'k', gildenhardt: 'h' }[p.slice(4)] || 'g';
+        const c = typeof STORY_CAST !== 'undefined' ? STORY_CAST[key] : null;
         return c ? (c.battle || c.stand) : '';
     }
     return typeof portraitPresetUrl === 'function' ? portraitPresetUrl(p || portraitDefaultKey(u.classId, u.name), false) : '';
@@ -39,8 +44,8 @@ function bvOpen(opts) {
     const sideHtml = (side, cls) => {
         const us = (opts.units || []).filter(u => u.side === side);
         return `<div class="bv-side ${cls}${us.length <= 2 ? ' big' : ''}">` + us.map(u => {
-            const npc = String(u.portrait || '').indexOf('npc:') === 0;
-            return `<div class="bv-u${npc ? ' npc' : ''}" data-id="${esc(u.id)}" data-no-i18n>
+            const npc = bvIsNpc(u), ghost = String(u.portrait || '').indexOf('ghost:') === 0;
+            return `<div class="bv-u${npc ? ' npc' : ''}${ghost ? ' ghost' : ''}${u.guest ? ' guest' : ''}${u.barrier ? ' barrier' : ''}" data-id="${esc(u.id)}" data-no-i18n>
                 <div class="bv-face"><img src="${esc(bvFace(u))}" alt="" decoding="async"></div>
                 <div class="bv-info"><div class="bv-name">${esc(bvNameOf(u))}</div>
                     <div class="bv-bar"><i style="width:100%"></i></div>
@@ -53,7 +58,7 @@ function bvOpen(opts) {
     el.id = 'bv'; el.className = 'bv fx-overlay fx-in';
     el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', opts.title || 'バトル');
     el.innerHTML = `
-        <div class="bv-bg" aria-hidden="true"><img src="img/bg/arena-sm.webp" alt="" decoding="async"></div>
+        <div class="bv-bg" aria-hidden="true"><img src="img/bg/${esc(opts.bg || 'arena')}-sm.webp" alt="" decoding="async"></div>
         <div class="bv-top">
             <div class="bv-title"><span>${esc(opts.title || 'バトル')}</span><b class="bv-round">R1</b></div>
             <div class="bv-ctl">${[1, 2, 4].map(s => `<button type="button" class="bv-spd${BV.speed === s ? ' on' : ''}" data-s="${s}" onclick="bvSetSpeed(${s})">×${s}</button>`).join('')}
@@ -102,6 +107,7 @@ async function bvStep(e) {
     if (!e.x && actor) actor.classList.add('act');
     if (!e.x && e.action) bvCall(e);
     await bvWait(e.x ? 150 : 420);
+    if (e.x === 'break') { bvApply(e, false); await bvCutin(BV.opts.breakLines || []); return; }
     bvApply(e, false);
     await bvWait(e.x ? 650 : 900);
     if (actor) actor.classList.remove('act');
@@ -132,9 +138,17 @@ function bvApply(e, quiet) {
         });
     }
     (BV.opts.units || []).forEach(u => bvPaint(u, quiet ? null : pops.find(p => p.id === u.id), quiet ? null : newSt.filter(s => s.id === u.id)));
-    if (!quiet && e.x && e.x !== 'dot') {
+    if (e.x === 'leave') { const el = BV.el.querySelector(`.bv-u[data-id="${e.aid}"]`); if (el) el.classList.add('left'); }
+    if (e.x === 'break') BV.el.querySelectorAll('.bv-u.barrier').forEach(el => { el.classList.remove('barrier'); el.classList.add('broken'); });
+    if (!quiet && e.x && e.x !== 'dot' && e.x !== 'break') {
         const box = BV.el.querySelector(`.bv-u[data-id="${e.aid}"] .bv-pop`);
-        if (box) bvPop(box, bvT(e.x === 'para' ? '麻痺で動けない' : e.x === 'sleep' ? '眠っている' : '行動できない'), 'note');
+        if (box) bvPop(box, bvT(bvXText(e.x)), 'note');
+    }
+    // P9.27.0 結界に弾かれた（どの文が出るかは技と結びつけない）
+    if (!quiet && e.bar) {
+        const box = BV.el.querySelector('.bv-u.barrier .bv-pop');
+        if (box) bvPop(box, bvT('結界'), 'note');
+        bvBarrierText(e.bar);
     }
     bvLogLine(e, pops, newSt);
 }
@@ -171,8 +185,10 @@ function bvLogLine(e, pops, sts) {
     const name = esc(bvNameOf(u));
     let head;
     if (e.x === 'dot') head = `${esc(bvT('毒'))}`;
-    else if (e.x) head = `${name} ${esc(bvT(e.x === 'para' ? '麻痺で動けない' : e.x === 'sleep' ? '眠っている' : '行動できない'))}`;
+    else if (e.x === 'break') head = `<b>${esc(bvT('結界が砕け散った'))}</b>`;
+    else if (e.x) head = `${name} ${esc(bvT(bvXText(e.x)))}`;
     else head = `${name} ▸ <b>${esc(bvT(e.action))}</b>`;
+    if (e.bar && BV.opts.barrierTexts) head += ` <span class="bv-bar-t">${esc(bvT(BV.opts.barrierTexts[e.bar - 1] || ''))}</span>`;
     const eff = pops.map(p => {
         const t = bvUnit(p.id);
         return `<span class="${p.d > 0 ? 'heal' : 'dmg'}">${esc(bvNameOf(t))} ${p.d > 0 ? '+' : ''}${p.d}${BV.hp[p.id] <= 0 && p.d < 0 ? ' ✕' : ''}</span>`;
@@ -184,6 +200,44 @@ function bvLogLine(e, pops, sts) {
     row.innerHTML = `<i>R${e.round | 0}</i><span>${head}</span>${eff ? `<span class="bv-eff">${eff}</span>` : ''}`;
     box.appendChild(row);
     box.scrollTop = box.scrollHeight;
+}
+function bvXText(x) { return x === 'para' ? '麻痺で動けない' : x === 'sleep' ? '眠っている' : x === 'leave' ? '後方へ退いた' : '行動できない'; }
+/** 結界の反応の文を、技名の場所に少しだけ出す */
+function bvBarrierText(i) {
+    const t = BV.opts.barrierTexts && BV.opts.barrierTexts[i - 1];
+    if (!t) return;
+    const c = BV.el.querySelector('.bv-call');
+    c.className = 'bv-call bar';
+    c.innerHTML = `<b>${esc(bvT(t))}</b>`;
+    void c.offsetWidth; c.classList.add('show');
+}
+/** P9.27.0 戦闘の途中の会話（タップで進む。「結果へ」を押していれば出さない） */
+async function bvCutin(lines) {
+    if (BV.skip || !lines.length || !bvIsOpen()) return;
+    const ov = document.createElement('div');
+    ov.className = 'bv-cut';
+    ov.setAttribute('data-no-i18n', '');
+    BV.el.appendChild(ov);
+    BV.el.querySelector('.bv-call').classList.remove('show');
+    for (const ln of lines) {
+        if (BV.skip || !bvIsOpen()) break;
+        const who = ln[0];
+        const nm = who === 'n' ? '' : (typeof storyWhoName === 'function' ? bvT(storyWhoName(who)) : '');
+        const face = who !== 'n' && typeof STORY_CAST !== 'undefined' && STORY_CAST[who] ? STORY_CAST[who].face : '';
+        ov.innerHTML = `<div class="bv-cut-box${who === 'n' ? ' narr' : ''}">${face ? `<img class="bv-cut-face" src="${esc(face)}" alt="">` : ''}
+            <div class="bv-cut-main">${nm ? `<b>${esc(nm)}</b>` : ''}<span>${esc(typeof storyQuote === 'function' ? storyQuote(who, ln[1]) : ln[1])}</span></div><i class="bv-cut-more" aria-hidden="true">▼</i></div>`;
+        ov.classList.remove('show'); void ov.offsetWidth; ov.classList.add('show');
+        await new Promise(res => {
+            const t0 = Date.now();
+            let done = false;
+            const go = () => { if (done) return; done = true; clearTimeout(tm); ov.removeEventListener('click', tap); res(); };
+            const tap = ev => { ev.stopPropagation(); if (Date.now() - t0 > 250) go(); };
+            const tm = setTimeout(go, Math.max(1600, 2600 / BV.speed));
+            ov.addEventListener('click', tap);
+            BV.wake = go;
+        });
+    }
+    ov.remove();
 }
 function bvEnd() {
     BV.done = true;

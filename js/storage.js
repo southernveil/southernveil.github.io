@@ -34,6 +34,7 @@ function rehydrateChar(saved) {
         accessoryId: saved.accessoryId || null,
         lifespanMax: saved.lifespanMax != null ? saved.lifespanMax : (typeof DEFAULT_LIFESPAN !== 'undefined' ? DEFAULT_LIFESPAN : 60),
         lifespan: saved.lifespan != null ? saved.lifespan : (typeof DEFAULT_LIFESPAN !== 'undefined' ? DEFAULT_LIFESPAN : 60),
+        lifeSpent: Math.max(0, saved.lifeSpent | 0),   // P9.27.0 転職前に使った寿命
         retired: !!saved.retired,
         // 旧セーブ（growthSs なし）は現在Lvまでの成長費の累計で補完する
         growthSs: (typeof saved.growthSs === 'number' && saved.growthSs >= 0) ? Math.floor(saved.growthSs) : (typeof xpTotalToReach === 'function' ? xpTotalToReach(level) : 0),
@@ -64,6 +65,7 @@ function serializeChar(c, isPlayer) {
         accessoryId: c.accessoryId || null,
         lifespanMax: c.lifespanMax != null ? c.lifespanMax : (typeof DEFAULT_LIFESPAN !== 'undefined' ? DEFAULT_LIFESPAN : 60),
         lifespan: c.lifespan != null ? c.lifespan : (typeof DEFAULT_LIFESPAN !== 'undefined' ? DEFAULT_LIFESPAN : 60),
+        lifeSpent: Math.max(0, c.lifeSpent | 0),
         retired: !!c.retired,
         growthSs: Math.max(0, c.growthSs | 0),
         retiredAt: typeof c.retiredAt === 'number' ? c.retiredAt : null,
@@ -90,7 +92,9 @@ function serializeState() {
                 adPoints: accountUnlocks.adPoints | 0, adDay: String(accountUnlocks.adDay || ''), adToday: accountUnlocks.adToday | 0,
                 adLastAt: accountUnlocks.adLastAt | 0, yardExtra: accountUnlocks.yardExtra | 0, partyExtra: accountUnlocks.partyExtra | 0,
                 story: Array.isArray(accountUnlocks.story) ? accountUnlocks.story.slice() : [],
-                questSide: !!accountUnlocks.questSide
+                questSide: !!accountUnlocks.questSide,
+                lv20Reached: !!accountUnlocks.lv20Reached,
+                materials: (typeof cleanMaterials === 'function') ? cleanMaterials(accountUnlocks.materials) : {}
               }
             : { targets: null, conditions: null, accessories: [], reachedStages: {}, stageCleared: {} },
         failurePool: (typeof failurePool !== 'undefined' && failurePool) ? JSON.parse(JSON.stringify(failurePool)) : {},
@@ -190,7 +194,9 @@ function applySavedData(data) {
             adLastAt: Math.max(0, data.accountUnlocks.adLastAt || 0), yardExtra: Math.max(0, data.accountUnlocks.yardExtra | 0), partyExtra: Math.max(0, data.accountUnlocks.partyExtra | 0),
             story: Array.isArray(data.accountUnlocks.story)
                 ? data.accountUnlocks.story.filter((id, i, a) => typeof id === 'string' && (typeof storyStepDef !== 'function' || storyStepDef(id)) && a.indexOf(id) === i) : [],
-            questSide: !!data.accountUnlocks.questSide
+            questSide: !!data.accountUnlocks.questSide,
+            lv20Reached: !!data.accountUnlocks.lv20Reached,
+            materials: (typeof cleanMaterials === 'function') ? cleanMaterials(data.accountUnlocks.materials) : {}
         };
     } else {
         accountUnlocks = { targets: null, conditions: null, accessories: [], reachedStages: {}, stageCleared: {} };

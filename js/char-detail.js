@@ -143,58 +143,15 @@ function renderClassChangePanel(ch) {
     const wrap = document.getElementById('cc-mock');
     const gate = document.getElementById('cc-gate');
     if (!wrap || !gate) return;
-
+    // P9.27.0 クラスチェンジは拠点の「強化」→「クラスチェンジ」で行う（証とSSを使う）。ここでは状態だけ表示
     const def = getClassDef(ch.classId) || {};
     const lv = ch.level || 1;
-
-    if (def.tier === 3) {
-        gate.textContent = 'これ以上のクラスチェンジはありません';
-        wrap.innerHTML = '<p class="hint">3次クラスです。</p>';
-        return;
-    }
-
-    if (def.tier === 2 && lv < 40) {
-        gate.textContent = '次のクラスチェンジは Lv40 で解放';
-        wrap.innerHTML = '';
-        return;
-    }
-
-    if (def.tier === 1 && lv < 20) {
-        gate.textContent = 'P9: 当面クラスチェンジは無効（Lv20キャップ）';
-        wrap.innerHTML = '';
-        return;
-    }
-
-    if (!canClassChange(ch)) {
-        gate.textContent = 'クラスチェンジ不可';
-        wrap.innerHTML = '';
-        return;
-    }
-
-    gate.textContent = def.tier === 1 ? 'クラスチェンジ可能（Lv20）' : 'クラスチェンジ可能（Lv40）';
-    const opts = getClassChangeOptions(ch.classId) || {};
-    const axes = ['陽光', '月輪'];
-    let html = '<div class="cc-cards">';
-    let any = false;
-    axes.forEach(axis => {
-        const nextId = opts[axis];
-        if (!nextId) return;
-        any = true;
-        const nd = getClassDef(nextId) || {};
-        const bonus = getClassBonus(nextId) || {};
-        html += `<div class="cc-card">
-            <div class="cc-card-title">${esc(nd.name || nextId)}</div>
-            <div class="cc-card-path">${esc(axis)}</div>
-            <ul>${formatBonusList(bonus)}</ul>
-            <button type="button" class="btn btn-blue" style="margin-top:8px;"
-                onclick="onClassChangeClick('${nextId}')">このクラスに変更</button>
-        </div>`;
-    });
-    html += '</div>';
-    if (!any) {
-        html = '<p class="hint">派生先クラスが定義されていません。</p>';
-    }
-    wrap.innerHTML = html;
+    const line = (typeof classLineage === 'function') ? classLineage(ch.classId).map(c => (CLASS_DEFS[c] || {}).name || c).join(' → ') : '';
+    if (!CLASS_CHANGE_LEVEL[def.tier]) gate.textContent = 'これ以上のクラスチェンジはありません';
+    else if (def.tier === 2) gate.textContent = '次のクラスチェンジは Lv' + CLASS_CHANGE_LEVEL[2] + ' から（準備中）';
+    else if (lv < CLASS_CHANGE_LEVEL[1]) gate.textContent = 'Lv' + CLASS_CHANGE_LEVEL[1] + ' でクラスチェンジできます';
+    else gate.textContent = 'クラスチェンジできます（拠点の「強化」→「クラスチェンジ」）';
+    wrap.innerHTML = `<p class="hint">クラスの道筋：${esc(line)}　／　レベルの上限 Lv${charLevelCap(ch)}　／　寿命の上限 ${ch.lifespanMax || DEFAULT_LIFESPAN}</p>`;
 }
 
 function renderDetail(ch) {
@@ -292,7 +249,7 @@ function renderDetail(ch) {
             const ref = (sk.atkStat && sk.defStat)
                 ? ` [${sk.atkStat.toUpperCase()}→${sk.defStat.toUpperCase()}]`
                 : '';
-            li.textContent = `${sk.name} (${uses})${ref}${sk.locked ? ' [Lv'+sk.unlockLevel+'解放]' : ''}`;
+            li.textContent = `${skillLabel(sk)} (${uses})${ref}${sk.locked ? ' [Lv'+sk.unlockLevel+'解放]' : ''}`;
             list.appendChild(li);
         });
     }
@@ -328,8 +285,8 @@ function renderLevelUpControl(ch) {
     if (!el) return;
     if (!ch.isPlayer) { el.innerHTML = ''; return; }
     const lv = ch.level || 1;
-    if (lv >= PLAYER_LEVEL_CAP) {
-        el.innerHTML = '<span class="meta">レベル上限（Lv' + PLAYER_LEVEL_CAP + '）</span>';
+    if (lv >= charLevelCap(ch)) {
+        el.innerHTML = '<span class="meta">レベル上限（Lv' + charLevelCap(ch) + '）</span>';
         return;
     }
     const cost = ssCostToNextLevel(lv);

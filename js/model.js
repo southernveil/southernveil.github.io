@@ -29,7 +29,8 @@ function skillsForClass(classId, level, opts) {
         if (!def || !def.name) return null;
         const unlockLevel = def.unlockLevel != null ? def.unlockLevel : 1;
         const locked = !opts.ignoreUnlock && lv < unlockLevel;
-        return Object.assign({ id: k, unlockLevel: unlockLevel, locked: locked }, def);
+        const label = (typeof lv30LabelFor === 'function') ? lv30LabelFor(classId, lv, k) : null;   // P9.27.0 Lv30 の強化名
+        return Object.assign({ id: k, unlockLevel: unlockLevel, locked: locked }, def, label ? { label: label } : {});
     }).filter(Boolean);
 }
 
@@ -91,7 +92,8 @@ function levelUpWithSs(charId) {
     if (!ch) return { ok: false, reason: 'キャラクターが見つかりません' };
     if (ch.retired) return { ok: false, reason: '引退済みです' };
     const lv = ch.level || 1;
-    if (lv >= PLAYER_LEVEL_CAP) return { ok: false, reason: 'レベル上限です（Lv' + PLAYER_LEVEL_CAP + '）' };
+    const cap = charLevelCap(ch);
+    if (lv >= cap) return { ok: false, reason: cap < PLAYER_LEVEL_CAP ? 'レベル上限です（Lv' + cap + '。クラスチェンジで上限が上がります）' : 'レベル上限です（Lv' + cap + '）' };
     const cost = (typeof ssCostToNextLevel === 'function') ? ssCostToNextLevel(lv) : (XP_COST_TO_REACH[lv + 1]);
     if (cost == null) return { ok: false, reason: '成長費が未定義です' };
     if (!canSpendResource(cost)) return { ok: false, reason: 'SS が足りません（必要: ' + cost + '）', cost: cost };
@@ -347,7 +349,7 @@ function setCharLevel(charId, levelInput) {
         if (typeof renderAll === 'function') renderAll();
         return null;
     }
-    lv = Math.max(1, Math.min(PLAYER_LEVEL_CAP, lv));
+    lv = Math.max(1, Math.min(charLevelCap(ch), lv));
     const cur = ch.level || 1;
     if (lv === cur) {
         if (typeof renderAll === 'function') renderAll();
@@ -373,15 +375,72 @@ function levelUpChar(charId) {
 
 /** 1次Lv20 / 2次Lv40 でクラスチェンジ可能 */
 function canClassChange(ch) {
-    // P9: 当面クラスチェンジなし（Lv20キャップのみ）
     if (typeof CLASS_CHANGE_ENABLED !== 'undefined' && !CLASS_CHANGE_ENABLED) return false;
     if (!ch) return false;
     const def = getClassDef(ch.classId);
     if (!def) return false;
-    const lv = ch.level || 1;
-    if (def.tier === 1) return lv >= 20;
-    if (def.tier === 2) return lv >= 40;
-    return false;
+    const need = CLASS_CHANGE_LEVEL[def.tier];
+    return !!need && (ch.level || 1) >= need;
+}
+/* ---- P9.27.0 素材とクラスチェンジ（サーバーで実行。画面では確認だけ） ---- */
+function materialCount(id) { ensureAccountUnlocksShape(); return accountUnlocks.materials[id] | 0; }
+function addMaterial(id, n) {
+    ensureAccountUnlocksShape();
+    const cur = accountUnlocks.materials[id] | 0;
+    const next = Math.max(0, Math.min(MATERIAL_MAX, cur + (n | 0)));
+    accountUnlocks.materials[id] = next;
+    return next - cur;
+}
+/** クラスチェンジが解放されているか（ギルドの話「限界の先へ」を見たか） */
+function classChangeUnlocked() { return typeof storySeen === 'function' && storySeen('cc_unlock'); }
+/** 転職先の道（陽光／月輪）。転職できない先なら null */
+function classChangeAxis(fromClassId, targetClassId) {
+    const opts = getClassChangeOptions(fromClassId) || {};
+    return Object.keys(opts).find(a => opts[a] === targetClassId) || null;
+}
+/** 転職の可否と費用（画面とサーバーで共通） */
+function classChangeCheck(ch, targetClassId) {
+    if (!ch) return { ok: false, reason: 'キャラクターが見つかりません' };
+    if (ch.retired) return { ok: false, reason: '引退済みです' };
+    if (!classChangeUnlocked()) return { ok: false, reason: 'クラスチェンジはまだ解放されていません' };
+    const def = getClassDef(ch.classId);
+    if (!def || !CLASS_CHANGE_LEVEL[def.tier]) return { ok: false, reason: 'これ以上クラスチェンジできません' };
+    if ((ch.level || 1) < CLASS_CHANGE_LEVEL[def.tier]) return { ok: false, reason: 'Lv' + CLASS_CHANGE_LEVEL[def.tier] + ' から転職できます' };
+    const axis = classChangeAxis(ch.classId, targetClassId);
+    const tdef = getClassDef(targetClassId);
+    if (!axis || !tdef || tdef.tier !== def.tier + 1) return { ok: false, reason: '選択できないクラスです' };
+    const sigil = CLASS_CHANGE_SIGIL[axis];
+    if (materialCount(sigil) < 1) return { ok: false, reason: MATERIAL_DEFS[sigil].name + 'が足りません', axis: axis, sigil: sigil };
+    if (!canSpendResource(CLASS_CHANGE_SS)) return { ok: false, reason: 'SS が足りません（必要: ' + CLASS_CHANGE_SS + '）', axis: axis, sigil: sigil };
+    return { ok: true, axis: axis, sigil: sigil, cost: CLASS_CHANGE_SS, target: tdef };
+}
+/** 転職する：証1個とSSを使い、固定ボーナスを足し、寿命の上限を上げて全回復 */
+function classChangeWithCost(charId, targetClassId) {
+    const ch = findCharById(charId);
+    const chk = classChangeCheck(ch, targetClassId);
+    if (!chk.ok) return chk;
+    spendResource(CLASS_CHANGE_SS);
+    addMaterial(chk.sigil, -1);
+    const from = ch.classId;
+    const bonus = getClassBonus(targetClassId) || {};
+    STAT_KEYS.forEach(k => {
+        const v = bonus[k];
+        if (!v) return;
+        if (k === 'hp') { ch.maxHp = (ch.maxHp || 0) + v; ch.hp = (ch.hp || 0) + v; }
+        else ch[k] = (ch[k] || 0) + v;
+    });
+    if (!Array.isArray(ch.classHistory) || !ch.classHistory.length) ch.classHistory = [from];
+    if (ch.classHistory[ch.classHistory.length - 1] !== from) ch.classHistory.push(from);
+    ch.classId = targetClassId;
+    ch.classHistory.push(targetClassId);
+    // 寿命：それまでに使った分を記録してから、新しい上限まで回復
+    const max = ch.lifespanMax || DEFAULT_LIFESPAN;
+    ch.lifeSpent = (ch.lifeSpent | 0) + Math.max(0, max - (ch.lifespan | 0));
+    ch.lifespanMax = Math.max(max, TIER_LIFESPAN[chk.target.tier] || max);
+    ch.lifespan = ch.lifespanMax;
+    if (typeof syncMeta === 'function') syncMeta();
+    if (typeof persist === 'function') persist();
+    return { ok: true, from: from, to: targetClassId, axis: chk.axis, sigil: chk.sigil, cost: CLASS_CHANGE_SS, lifespan: ch.lifespan, levelCap: charLevelCap(ch), tierCap: TIER_LEVEL_CAP[chk.target.tier] };
 }
 
 /**
@@ -1071,6 +1130,7 @@ function ensureAccountUnlocksShape() {
         accountUnlocks = { targets: null, conditions: null, accessories: [], reachedStages: {}, stageCleared: {}, lv10Reached: false };
     }
     if (!Array.isArray(accountUnlocks.story)) accountUnlocks.story = [];
+    if (!accountUnlocks.materials || typeof accountUnlocks.materials !== 'object') accountUnlocks.materials = {};
     ['adPoints', 'adToday', 'adLastAt', 'yardExtra', 'partyExtra'].forEach(k => { if (!(accountUnlocks[k] >= 0)) accountUnlocks[k] = 0; });
     if (typeof accountUnlocks.adDay !== 'string') accountUnlocks.adDay = '';
     if (!Array.isArray(accountUnlocks.accessories)) accountUnlocks.accessories = [];
@@ -1092,6 +1152,7 @@ function storyCanSee(id) {
     if (!d || storySeen(id)) return false;
     if (d.need && !storySeen(d.need)) return false;
     if (d.clear) { const k = d.clear.split(':'); if (!isStageCleared(k[0], k[1], k[2])) return false; }
+    if (d.cond === 'lv20') { noteLevelReached(); if (!accountUnlocks.lv20Reached) return false; }   // P9.27.0
     return true;
 }
 function storyMarkSeen(id) {
@@ -1221,9 +1282,10 @@ function unlockAccessoryType(defId) {
 /** Lv10到達フラグ（誰か1人でも到達したら永続） */
 function noteLevelReached() {
     ensureAccountUnlocksShape();
-    if (accountUnlocks.lv10Reached) return;
-    const hit = (yardChars || []).concat(retiredChars || []).some(c => c && c.isPlayer !== false && (c.level || 1) >= RULE_ROWS_LV10_LEVEL);
-    if (hit) { accountUnlocks.lv10Reached = true; }
+    if (accountUnlocks.lv10Reached && accountUnlocks.lv20Reached) return;
+    const all = (yardChars || []).concat(retiredChars || []).filter(c => c && c.isPlayer !== false);
+    if (all.some(c => (c.level || 1) >= RULE_ROWS_LV10_LEVEL)) accountUnlocks.lv10Reached = true;
+    if (all.some(c => (c.level || 1) >= 20)) accountUnlocks.lv20Reached = true;   // P9.27.0 クラスチェンジの話のきっかけ
 }
 function isLv10Reached() {
     noteLevelReached();

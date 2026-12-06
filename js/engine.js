@@ -26,15 +26,16 @@ function calculateDamage(atkUnit, defUnit, skill, dice, runtime, ratioOverride) 
     }
     let buffNote = '';
     const re = runtime[atkUnit.id] && runtime[atkUnit.id].effects;
+    const bm = (re && re.battleEnch > 0) ? 1.4 : 1.3;   // P9.27.0 バトルエンチャントは +40%
     if (atkKey === 'atk' && re && re.atkUp > 0) {
-        a = Math.floor(a * 1.3);
-        buffNote = '(ATK↑×1.3)';
+        a = Math.floor(a * bm);
+        buffNote = '(ATK↑×' + bm + ')';
     } else if (atkKey === 'int' && re && re.intUp > 0) {
-        a = Math.floor(a * 1.3);
-        buffNote = '(INT↑×1.3)';
+        a = Math.floor(a * bm);
+        buffNote = '(INT↑×' + bm + ')';
     } else if (atkKey === 'dex' && re && re.dexUp > 0) {
-        a = Math.floor(a * 1.3);
-        buffNote = '(DEX↑×1.3)';
+        a = Math.floor(a * bm);
+        buffNote = '(DEX↑×' + bm + ')';
     }
     if (re && re.berserkAtk > 0 && atkKey === 'atk') {
         a = Math.floor(a * 1.3);
@@ -55,6 +56,10 @@ function calculateDamage(atkUnit, defUnit, skill, dice, runtime, ratioOverride) 
     if (defKey === 'mnd' && de && de.mndDefUp > 0) {
         d = Math.floor(d * 1.4);
         defNote = '(MND↑×1.4)';
+    }
+    if (defKey === 'mnd' && de && de.mndDown > 0) {   // P9.27.0 ヘルファイアの MND ダウン
+        d = Math.max(0, Math.floor(d * 0.8));
+        defNote += '(MND↓×0.8)';
     }
     const ratio = ratioOverride !== undefined ? ratioOverride : skill.ratio;
     const base = Math.max(1, Math.floor(a * ratio) - d);
@@ -88,7 +93,7 @@ function resolveTarget(actor, tgtStr, runtime, opts) {
     // 味方: 戦闘不能（死亡ユニット）
     if (tgtStr === '味方: 戦闘不能' || (tgtStr.includes('戦闘不能') && tgtStr.startsWith('味方'))) {
         const pool = Object.keys(runtime).filter(id =>
-            charMeta[id] && charMeta[id].isPlayer === actor.isPlayer && runtime[id].down
+            charMeta[id] && charMeta[id].isPlayer === actor.isPlayer && runtime[id].down && !runtime[id].left
         );
         if (!pool.length) return null;
         pool.sort();
@@ -230,7 +235,9 @@ function diceWinnerIsPlayer() {
 
 function applyDamageTo(defId, dmg, runtime, unit, addLog, addDebug) {
     const ef = runtime[defId].effects;
-    if (ef.royalGuard > 0) {
+    if (ef.barrier > 0) {   // P9.27.0 契約の結界：あらゆるダメージを 0 に
+        dmg = 0;
+    } else if (ef.royalGuard > 0) {
         dmg = Math.max(0, Math.floor(dmg * 0.01));
     } else if (ef.chargeBarrier > 0) {
         dmg = Math.max(0, Math.floor(dmg * (1 - ef.chargeBarrier)));
@@ -319,7 +326,9 @@ function runBattleCore(opts) {
                 guardCounter: false, guardCounterTurns: 0,
                 thunderstormCasting: false, thunderstormTarget: null, thunderstormSide: null,
                 royalGuard: 0, cannotAct: 0, skipTurn: false,
-                berserkAtk: 0, statusShield: 0, shadowClone: 0
+                berserkAtk: 0, statusShield: 0, shadowClone: 0,
+                mndDown: 0, battleEnch: 0,
+                barrier: charMeta[id].barrier ? 1 : 0   // P9.27.0 契約の結界（ギルデンハルト）
             }
         };
     });
@@ -340,17 +349,23 @@ function runBattleCore(opts) {
         const hp = {}, st = {};
         Object.keys(runtime).forEach(id => {
             const r = runtime[id], e = r.effects;
-            hp[id] = r.down ? 0 : r.hp;
+            hp[id] = (r.down && !r.left) ? 0 : r.hp;   // left: 戦いから退いたゲスト（戦闘不能ではない）
             const f = (e.poison > 0 ? 'p' : '') + (e.paralysis > 0 ? 'z' : '') + (e.sleep > 0 ? 's' : '');
             if (f) st[id] = f;
         });
         return { hp: hp, st: st };
     };
-    const snapMark = (aid) => { if (!snapOn || !structuredLog.length) return; Object.assign(structuredLog[structuredLog.length - 1], snapHp(), { aid: aid }); };
+    // P9.27.0 結界に弾かれた攻撃（反応の文は 1〜3 から選ぶ。どの技かとは結びつけない）
+    let barHit = 0;
+    const snapMark = (aid) => {
+        if (!snapOn || !structuredLog.length) { barHit = 0; return; }
+        Object.assign(structuredLog[structuredLog.length - 1], snapHp(), { aid: aid }, barHit ? { bar: barHit } : {});
+        barHit = 0;
+    };
     const snapEvent = (round, aid, kind, val) => { if (snapOn) structuredLog.push(Object.assign({ round: round, turn: 0, actor: charMeta[aid].name, action: '', target: '', dice: '', val: val || '', status: '', trigger: '', x: kind, aid: aid }, snapHp())); };
     let round = 1;
     let lastRound = 0;
-    const maxRounds = 15;
+    const maxRounds = opts.maxRounds > 0 ? opts.maxRounds : 15;   // P9.27.0 イベントバトルは短くできる
     let finished = false;
     let finishReason = '';
     let playerWinResult = false;
@@ -439,8 +454,14 @@ function runBattleCore(opts) {
             dmg = Math.max(0, Math.floor(dmg * (1 - runtime[defId].effects.chargeBarrier)));
             parts.push(`Chargeバリア`);
         }
-        const final = Math.max(1, Math.floor(dmg * mult));
+        let final = Math.max(1, Math.floor(dmg * mult));
         if (wasCovered) parts.push(`かばう×0.75=${final}`);
+        if (runtime[defId].effects.barrier > 0) {   // P9.27.0 契約の結界
+            final = 0;
+            parts.push('結界=0');
+            sts.push('結界');
+            if (!barHit) barHit = 1 + Math.floor(Math.random() * 3);
+        }
         runtime[defId].hp = Math.max(0, runtime[defId].hp - final);
         if (runtime[defId].effects.sleep > 0) {
             runtime[defId].effects.sleep = 0;
@@ -499,6 +520,25 @@ function runBattleCore(opts) {
             if (finished) break;
             if (runtime[unit.id].down) continue;
             addDebugRaw(`<div class="debug-unit">[R${round} / ${unit.name}]</div>`);
+
+            // P9.27.0 ゲスト（クラウス）：結界を砕いて、戦いから退く（ルールは使わない・勝敗には数えない）
+            if (charMeta[unit.id].breaker) {
+                const foes = Object.keys(runtime).filter(id => charMeta[id].isPlayer !== unit.isPlayer && runtime[id].effects.barrier > 0);
+                if (foes.length) {
+                    foes.forEach(id => { runtime[id].effects.barrier = 0; });
+                    const act = charMeta[unit.id].breakAction || '結界破壊';
+                    addLog(`[R${round}] <span class="log-action">${unit.name} ➡ [${charMeta[foes[0]].name}] : 『${esc(act)}』 (結界破壊)</span>`);
+                    structuredLog.push({ round, turn, actor: unit.name, action: act, target: charMeta[foes[0]].name, dice: '', val: '', status: '結界破壊', trigger: '' });
+                    snapMark(unit.id);
+                    snapEvent(round, unit.id, 'break');
+                }
+                runtime[unit.id].left = true;
+                runtime[unit.id].down = true;
+                addLog(`[R${round}] <span class="log-status">${unit.name} は後方へ退いた</span>`);
+                snapEvent(round, unit.id, 'leave');
+                turn++;
+                continue;
+            }
 
             if (runtime[unit.id].effects.skipTurn) {
                 runtime[unit.id].effects.skipTurn = false;
@@ -696,7 +736,7 @@ function runBattleCore(opts) {
                 addDebug(d.join(''));
 
                 targetId = cand;
-                chosen = { action: sk.name, type: sk.type, skillObj: sk, trigger: `行${i + 1}(${conditions[r.cond]})` };
+                chosen = { action: sk.name, label: sk.label || null, type: sk.type, skillObj: sk, trigger: `行${i + 1}(${conditions[r.cond]})` };
                 break;
             }
 
@@ -871,6 +911,10 @@ function runBattleCore(opts) {
                     runtime[targetId].effects.defDown = 3;
                     status = (status === '-' ? '' : status + ' & ') + 'DEF↓30%(3T)';
                 }
+                if (chosen.action === 'ファイア' && mods.mndDown && targetId && !runtime[targetId].down) {
+                    runtime[targetId].effects.mndDown = 3;
+                    status = (status === '-' ? '' : status + ' & ') + 'MND↓20%(3T)';
+                }
                 if (chosen.action === 'セイントストライク' && targetId && !runtime[targetId].down) {
                     const s = checkSavingThrow(unit, charMeta[targetId], (charMeta[targetId].paralysisResist || 0));
                     if (!s.success) {
@@ -971,7 +1015,8 @@ function runBattleCore(opts) {
                 if (mods.powerPlus) {
                     runtime[targetId].effects.intUp = 3;
                     runtime[targetId].effects.dexUp = 3;
-                    status = 'ATK/INT/DEX+30%(3T)';
+                    runtime[targetId].effects.battleEnch = 3;
+                    status = 'ATK/INT/DEX+40%(3T)';
                 } else status = '攻撃力UP(3T)';
             } else if (chosen.action === '守護方陣' && targetId) {
                 runtime[targetId].effects.guardianBarrier = true;
@@ -1171,11 +1216,11 @@ function runBattleCore(opts) {
             }
 
             structuredLog.push({
-                round, turn, actor: unit.name, action: chosen.action,
+                round, turn, actor: unit.name, action: chosen.label || chosen.action, base: chosen.action,
                 target: tName, dice, val, status, trigger: chosen.trigger
             });
             snapMark(unit.id);
-            addLog(`[R${round}] <span class="${unit.isPlayer ? 'log-action' : 'log-enemy'}">${unit.name} ➡ [${tName}] : 『${chosen.action}』 (${val} / ${status})</span>`);
+            addLog(`[R${round}] <span class="${unit.isPlayer ? 'log-action' : 'log-enemy'}">${unit.name} ➡ [${tName}] : 『${chosen.label || chosen.action}』 (${val} / ${status})</span>`);
 
             const al = countAlive();
             if (al.p === 0 && al.e > 0) declareWinner(false, '味方全滅');
@@ -1196,7 +1241,7 @@ function runBattleCore(opts) {
             const e = runtime[id].effects;
             if (e.poison > 0) {
                 const maxHp = charMeta[id].maxHp;
-                const dot = Math.max(1, Math.floor(maxHp * 0.10));
+                const dot = e.barrier > 0 ? 0 : Math.max(1, Math.floor(maxHp * 0.10));
                 runtime[id].hp = Math.max(0, runtime[id].hp - dot);
                 addLog(`<span class="log-dot">[毒] ${charMeta[id].name} に ${dot} dmg（残り${e.poison - 1}T）</span>`);
                 addDebug(`<div class="debug-note">[DoT] ${charMeta[id].name} 毒${dot} → HP${runtime[id].hp}（最大HP${maxHp}×10%）</div>`);
@@ -1247,6 +1292,8 @@ function runBattleCore(opts) {
             }
             if (e.paralysis > 0) e.paralysis--;
             if (e.sleep > 0) e.sleep--;
+            if (e.mndDown > 0) e.mndDown--;
+            if (e.battleEnch > 0) e.battleEnch--;
             if (e.coveredTurns > 0) {
                 e.coveredTurns--;
                 if (e.coveredTurns <= 0) e.coveredBy = null;

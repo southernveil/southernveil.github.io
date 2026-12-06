@@ -3,7 +3,7 @@
  */
 const MAX_PARTY = 4;
 const PARTY_SET_COUNT = 3;
-const APP_VERSION = 'P9.26.1';
+const APP_VERSION = 'P9.27.0';
 const MAX_RULES = 10;
 
 /** 統合リソース表示名（P9確定） */
@@ -15,7 +15,7 @@ const PROVISIONAL_RESOURCE_INIT = 0;
 /** キャラクター基本寿命（探索回数）。P9確定 */
 const DEFAULT_LIFESPAN = 60;
 /** クラスチェンジを当面無効化（P9: Lv20キャップ・CCなし） */
-const CLASS_CHANGE_ENABLED = false;
+const CLASS_CHANGE_ENABLED = true;   // P9.27.0
 
 /** サーバー管理モード（Phase 3b-1）か。cloud-config.js の mode で切替 */
 function serverMode() {

@@ -220,7 +220,7 @@ function renderEditor() {
         const condSel = `<select class="rule-sel" aria-label="${i + 1}行目の条件" onchange="updateRule(${i},'cond',+this.value)">${opts(conditions, r.cond, condLocked, '未解放（強化 → ルール解放）')}</select>`;
         const tgtSel = `<select class="rule-sel" aria-label="${i + 1}行目の対象" onchange="updateRule(${i},'tgt',+this.value)">${opts(targets, r.tgt, tgtLocked, '未解放（ルール解放・ボスのドロップ）')}</select>`;
         const actSel = `<select class="rule-sel" aria-label="${i + 1}行目のアクション" onchange="updateRule(${i},'skill',+this.value)">${opts(sks, r.skill, sk => !!sk.locked, '未習得（レベルで覚える）',
-            (sk, idx, locked) => `${sk.name}${locked ? `（Lv${sk.unlockLevel}）` : ''}（${sk.uses < 0 ? '∞' : '×' + sk.uses}）`)}</select>`;
+            (sk, idx, locked) => `${skillLabel(sk)}${locked ? `（Lv${sk.unlockLevel}）` : ''}（${sk.uses < 0 ? '∞' : '×' + sk.uses}）`)}</select>`;
         html += `<div class="rule-card${r.active ? '' : ' off'}">
             <div class="rule-line">
                 <label class="rule-switch" title="この行を使う"><input type="checkbox" ${r.active ? 'checked' : ''} onchange="updateRule(${i},'active',this.checked)"><span class="rule-no">${i + 1}</span></label>
@@ -298,11 +298,11 @@ function updateResourceUI() {
 function showScreen(name) {
     if (name !== currentScreen && typeof fxReleaseDeferred === 'function') fxReleaseDeferred();
     currentScreen = name || 'home';
-    ['home', 'sortie', 'enhance', 'yard', 'recruit', 'expedition', 'accessory-inv', 'rule-unlock', 'ad-shop', 'train', 'chat', 'arena', 'guide'].forEach(s => {
+    ['home', 'sortie', 'enhance', 'yard', 'recruit', 'expedition', 'accessory-inv', 'rule-unlock', 'ad-shop', 'train', 'chat', 'arena', 'guide', 'cchange'].forEach(s => {
         const el = document.getElementById('screen-' + s);
         if (el) el.style.display = (s === currentScreen) ? 'block' : 'none';
     });
-    const navOf = { train: 'enhance', 'accessory-inv': 'enhance', 'rule-unlock': 'enhance', 'ad-shop': 'enhance' };
+    const navOf = { train: 'enhance', 'accessory-inv': 'enhance', 'rule-unlock': 'enhance', 'ad-shop': 'enhance', cchange: 'enhance' };
     document.querySelectorAll('.nav-btn').forEach(btn => {
         btn.classList.toggle('active', btn.getAttribute('data-screen') === (navOf[currentScreen] || currentScreen));
     });
@@ -318,6 +318,10 @@ function showScreen(name) {
     if (currentScreen === 'rule-unlock' && typeof renderRuleUnlockScreen === 'function') renderRuleUnlockScreen();
     if (currentScreen === 'ad-shop') renderAdShop();
     if (currentScreen === 'train') renderTrainScreen();
+    if (currentScreen === 'cchange' && typeof renderClassChangeScreen === 'function') renderClassChangeScreen();
+    if (currentScreen === 'expedition' && typeof renderTrialCards === 'function') renderTrialCards();
+    if (currentScreen === 'expedition' && typeof renderRumelkCard === 'function') renderRumelkCard();
+    if (currentScreen === 'enhance' && typeof renderEnhanceCc === 'function') renderEnhanceCc();
     if (currentScreen === 'arena' && typeof renderArenaScreen === 'function') renderArenaScreen();
     if (currentScreen === 'chat' && typeof renderChatScreen === 'function') renderChatScreen();
     else if (typeof chatStopPoll === 'function') chatStopPoll();
@@ -527,7 +531,7 @@ function renderYardDetailPanel(ch) {
         <h3>クラス履歴</h3>
         <div class="hint">${esc(hist)}</div>
         <h3>アクション</h3>
-        <ul class="action-list">${skills.map(sk => `<li>${esc(sk.name)} (${sk.uses < 0 ? '∞' : '×' + sk.uses})</li>`).join('') || '<li class="meta">—</li>'}</ul>
+        <ul class="action-list">${skills.map(sk => `<li>${esc(skillLabel(sk))} (${sk.uses < 0 ? '∞' : '×' + sk.uses})</li>`).join('') || '<li class="meta">—</li>'}</ul>
         <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:6px;">
             ${levelUpButtonHtml(ch)}
             ${(typeof isDevEnvironment === 'function' && isDevEnvironment()) ? `<label style="font-size:12px;color:#b3261e;">DEV Lv
@@ -769,7 +773,10 @@ const SCENE_DUNGEON_IMG = { labyrinth: 'labyrinth', forest: 'forest', rumerk: 'r
 function expSceneUpdate(d) {
     const box = document.getElementById('exp-scene');
     if (!box) return;
-    const key = d && SCENE_DUNGEON_IMG[d.id];
+    // P9.27.0 ステージごとの絵（ルメルクの区）。無ければダンジョンの絵
+    const stSel = document.getElementById('exp-stage');
+    const stg = (d && stSel && typeof getStage === 'function') ? getStage(d.id, stSel.value) : null;
+    const key = d && ((stg && stg.sceneImg) || SCENE_DUNGEON_IMG[d.id]);
     if (!key) { box.style.display = 'none'; return; }
     box.style.display = '';
     const img = document.getElementById('exp-scene-img');
@@ -917,7 +924,9 @@ function renderExpInfo() {
             ? `<div class="exp-empty">パーティが空のため出撃できません。<button type="button" class="btn btn-sm" onclick="showScreen('yard')">パーティ編集へ</button></div>`
             : `<div class="exp-empty">仲間がいません。募集で冒険者を迎えましょう（無料募集はいつでも使えます）。<button type="button" class="btn btn-sm" onclick="showScreen('recruit')">募集へ</button></div>`;
     }
-    box.innerHTML = esc(parts.join('　|　')) + warn
+    // P9.27.0 区の説明（ルメルク）
+    const flavor = (mode === 'normal' && st.flavor) ? `<div class="exp-flavor">${esc(st.flavor)}</div>` : '';
+    box.innerHTML = flavor + esc(parts.join('　|　')) + warn
         + `<br><span class="meta">パーティ: ${esc(partyNow.map(c => c.name + ' Lv' + (c.level || 1)).join('、') || '（空）')}　所持 SS: ${getResource()}</span>`
         + emptyNote;
     if (typeof expUpdateRunButtons === 'function') expUpdateRunButtons();
@@ -1180,7 +1189,7 @@ function onLevelUpSsClick(charId) {
 function levelUpButtonHtml(ch) {
     if (!ch || !ch.isPlayer) return '';
     const lv = ch.level || 1;
-    if (lv >= PLAYER_LEVEL_CAP) return '<span class="meta">Lv上限</span>';
+    if (lv >= charLevelCap(ch)) return '<span class="meta">Lv上限</span>';
     const cost = (typeof ssCostToNextLevel === 'function') ? ssCostToNextLevel(lv) : null;
     if (cost == null) return '';
     const can = typeof canSpendResource === 'function' && canSpendResource(cost);
@@ -1560,9 +1569,10 @@ function expRefreshStageLabels(d, mode) {
 const TRAIN_BULK = 5;
 let trainBusy = false;
 /** lv から最大 n レベル上げるときの回数と合計費用（上限で止まる） */
-function trainCostFor(lv, n) {
+function trainCostFor(lv, n, cap) {
     let steps = 0, total = 0;
-    for (let L = lv; L < PLAYER_LEVEL_CAP && steps < n; L++) {
+    cap = cap || PLAYER_LEVEL_CAP;
+    for (let L = lv; L < cap && steps < n; L++) {
         const c = ssCostToNextLevel(L);
         if (c == null) break;
         total += c; steps++;
@@ -1579,29 +1589,37 @@ function trainNextSkill(ch) {
     });
     return best;
 }
+/** P9.27.0 2次クラスの Lv30 強化の予告 */
+function trainLv30Hint(ch) {
+    const lv = ch.level || 1;
+    if (lv >= LV30_LEVEL || classTierOf(ch.classId) < 2) return '';
+    const up = skillsForClass(ch.classId, LV30_LEVEL).filter(k => k.label);
+    return up.length ? `Lv${LV30_LEVEL} で ${up.map(k => `『${esc(k.name)}』が『${esc(k.label)}』に`).join('、')}強化される` : `Lv${LV30_LEVEL} でアクションが強化される`;
+}
 function trainRowHtml(ch, ss, inParty) {
     const lv = ch.level || 1;
+    const cap = charLevelCap(ch);
     const cls = CLASS_DEFS[ch.classId] || { name: ch.classId };
     let act;
-    if (lv >= PLAYER_LEVEL_CAP) {
-        act = '<span class="train-max">最大レベル</span>';
+    if (lv >= cap) {
+        act = cap < PLAYER_LEVEL_CAP && typeof ccCanChange === 'function' && ccCanChange(ch) ? `<button type="button" class="btn btn-sm train-up" onclick="showScreen('cchange')">クラスチェンジへ</button>` : '<span class="train-max">最大レベル</span>';
     } else {
         const one = ssCostToNextLevel(lv);
-        const bulk = trainCostFor(lv, TRAIN_BULK);
+        const bulk = trainCostFor(lv, TRAIN_BULK, cap);
         act = `<button type="button" class="btn btn-sm train-up" ${ss >= one && !trainBusy ? '' : 'disabled'} onclick="onTrainLevelUp('${ch.id}', 1)">Lv${lv + 1}へ　<span class="train-cost">${one} SS</span></button>`;
         if (bulk.steps > 1) {
             act += `<button type="button" class="btn btn-sm btn-blue" ${ss >= bulk.total && !trainBusy ? '' : 'disabled'} onclick="onTrainLevelUp('${ch.id}', ${bulk.steps})">+${bulk.steps}（${bulk.total} SS）</button>`;
         }
     }
     const nx = trainNextSkill(ch);
-    const next = lv >= PLAYER_LEVEL_CAP ? '引退時の抜き出し倍率が最大です'
-        : (nx ? `Lv${nx.unlockLevel} で『${esc(nx.name)}』を覚える` : '');
+    const next = lv >= cap ? (cap < PLAYER_LEVEL_CAP ? 'クラスチェンジすると、さらにレベルを上げられます' : '今の最大レベルです')
+        : (nx ? `Lv${nx.unlockLevel} で『${esc(nx.name)}』を覚える` : trainLv30Hint(ch));
     const low = typeof ch.lifespan === 'number' && ch.lifespan <= 10;
     return `<div class="train-row${inParty ? ' in-party' : ''}" data-train-id="${ch.id}">
         <span class="card-stand">${standeeHtml(ch, 'sm')}</span>
         <div class="train-main">
             <div class="train-name">${rarityBadgeHtml(ch.rarity)} ${esc(ch.name)} <span class="meta">${[ch.name !== cls.name ? esc(cls.name) : '', inParty ? '出撃中' : ''].filter(Boolean).join('・')}</span></div>
-            <div class="train-lv"><span>Lv <b>${lv}</b><span class="meta"> / ${PLAYER_LEVEL_CAP}</span></span><span class="train-bar"><i style="width:${Math.round(100 * lv / PLAYER_LEVEL_CAP)}%"></i></span><span class="meta${low ? ' train-low' : ''}">寿命 ${ch.lifespan}</span></div>
+            <div class="train-lv"><span>Lv <b>${lv}</b><span class="meta"> / ${cap}</span></span><span class="train-bar"><i style="width:${Math.round(100 * lv / cap)}%"></i></span><span class="meta${low ? ' train-low' : ''}">寿命 ${ch.lifespan}</span></div>
             ${next ? `<div class="train-next">${next}</div>` : ''}
             <div class="train-actions">${act}<a class="btn btn-sm btn-blue" href="character.html?id=${ch.id}">詳細</a></div>
         </div>
@@ -1634,7 +1652,7 @@ async function onTrainLevelUp(id, n) {
     try {
         for (let i = 0; i < n; i++) {
             const ch = yardChars.find(c => c.id === id);
-            if (!ch || (ch.level || 1) >= PLAYER_LEVEL_CAP) break;
+            if (!ch || (ch.level || 1) >= charLevelCap(ch)) break;
             const cost = ssCostToNextLevel(ch.level || 1);
             if (cost == null || getResource() < cost) break;
             if (typeof serverMode === 'function' && serverMode()) {

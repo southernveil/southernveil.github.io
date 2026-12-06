@@ -300,7 +300,9 @@ function fxDiff(a, b) {
             FX_STATS.forEach(([k, label]) => { const diff = (y[k] | 0) - (x[k] | 0); if (diff > 0) stats.push({ k, label, diff, to: y[k] }); });
             let newSkills = [];
             if (typeof skillsForClass === 'function') {
-                newSkills = skillsForClass(y.classId, y.level).filter(s => s.unlockLevel > x.level && s.unlockLevel <= y.level).map(s => s.name);
+                newSkills = skillsForClass(y.classId, y.level).filter(s => s.unlockLevel > x.level && s.unlockLevel <= y.level).map(s => skillLabel(s));
+                // P9.27.0 Lv30 で強化されたアクション
+                if (x.level < LV30_LEVEL && y.level >= LV30_LEVEL) skillsForClass(y.classId, y.level).filter(s => s.label).forEach(s => newSkills.push(s.label));
             }
             d.levelUps.push({ ch: y, from: x.level, to: y.level, stats, newSkills });
         }
@@ -404,12 +406,13 @@ function fxReleaseDeferred(delayMs) {
 function fxOnLevelUp(d) {
     d.levelUps.forEach(u => {
         const stats = u.stats.map(s => `<span class="fx-stat">${s.label}<b>+${s.diff}</b></span>`).join('');
-        const milestone = u.newSkills.length || u.to >= (typeof PLAYER_LEVEL_CAP !== 'undefined' ? PLAYER_LEVEL_CAP : 20);
+        const capLv = typeof charLevelCap === 'function' ? charLevelCap(u.ch) : 20;
+        const milestone = u.newSkills.length || u.to >= capLv;
         if (milestone) {
-            const cap = u.to >= (typeof PLAYER_LEVEL_CAP !== 'undefined' ? PLAYER_LEVEL_CAP : 20);
+            const cap = u.to >= capLv;
             let body = `<div class="fx-stats">${stats}</div>`;
             if (u.newSkills.length) body += `<p>新しいアクション <b>${u.newSkills.map(fxEsc).join('・')}</b> を覚えた。</p><p class="fx-note">「バトルルール編集」でルールに組み込みましょう。</p>`;
-            if (cap) body += '<p>最大レベルに到達した。引退時の抜き出し倍率も最大になります。</p>';
+            if (cap) body += capLv < PLAYER_LEVEL_CAP ? '<p>このクラスの最大レベルに到達した。クラスチェンジすると、さらに成長できます。</p>' : '<p>今の最大レベルに到達した。</p>';
             fxPush({ eyebrow: cap ? '最大レベル' : 'レベルアップ', title: fxEsc(u.ch.name), sub: `<span class="fx-lv">Lv${u.from} → <b class="fx-big">Lv${u.to}</b></span>`,
                 figure: `<div class="fx-hop">${standeeHtml(u.ch, 'md')}</div>`, body, stamp: cap ? '極' : '成長', sound: 'levelup', rays: cap,
                 toastText: u.newSkills.length ? '新アクション: ' + u.newSkills.join('・') : '' });
